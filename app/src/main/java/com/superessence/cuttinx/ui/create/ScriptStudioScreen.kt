@@ -31,6 +31,7 @@ import kotlinx.coroutines.withContext
 fun ScriptStudioScreen(c: AppContainer, onBack: () -> Unit, openProject: (String) -> Unit) {
     val cx = LocalCx.current
     val scope = rememberCoroutineScope()
+    val ctx = androidx.compose.ui.platform.LocalContext.current
     var busy by remember { mutableStateOf<String?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var media by remember { mutableStateOf(listOf<android.net.Uri>()) }
@@ -40,6 +41,7 @@ fun ScriptStudioScreen(c: AppContainer, onBack: () -> Unit, openProject: (String
             ScriptStudioForm(
                 ScriptColors(cx.accent, cx.onAccent, cx.panel, cx.line, MaterialTheme.colorScheme.onSurface, cx.dim),
                 busy = busy != null,
+                voiceAvailable = true,
                 modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
                 mediaSlot = {
                     Row(Modifier.fillMaxWidth().padding(bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -56,10 +58,21 @@ fun ScriptStudioScreen(c: AppContainer, onBack: () -> Unit, openProject: (String
                             withContext(Dispatchers.IO) {
                                 val assets = if (media.isEmpty()) emptyList() else { busy = "Import des photos…"; c.importer.import(media).assets }
                                 val music = if (req.music) { busy = "Composition de la musique…"; c.resources.musicAsset(req.style.musicId) } else null
-                                busy = "Mise en scène…"
                                 val now = System.currentTimeMillis()
                                 val base = Project(Ids.new("prj"), "", now, now, ProjectFormat.forAspect(req.aspect))
-                                val p = ScriptStudio.build(base, req.script, req.style, ScriptOptions(music = music, media = assets, progressBar = req.progressBar, endCard = req.endCard))
+                                // automatic voice-over: every screen is read aloud by the phone
+                                val voices = req.voice?.let { preset ->
+                                    val texts = ScriptStudio.scenes(req.script, req.style).map { it.text }
+                                    val dir = java.io.File(ctx.filesDir, "voix/${base.id}")
+                                    runCatching {
+                                        VoiceOver.synthesize(ctx, texts, dir, preset) { i -> busy = "Voix off : écran ${i + 1} / ${texts.size}…" }
+                                    }.onFailure { e ->
+                                        withContext(Dispatchers.Main) { android.widget.Toast.makeText(ctx, (e.message ?: "Voix off indisponible") + " La vidéo est créée sans voix.", android.widget.Toast.LENGTH_LONG).show() }
+                                    }.getOrNull()?.map { f -> f?.let { c.importer.import(listOf(android.net.Uri.fromFile(it)), folder = "Voix off").assets.firstOrNull() } }
+                                } ?: emptyList()
+                                busy = "Mise en scène…"
+                                val p = ScriptStudio.build(base, req.script, req.style, ScriptOptions(music = music, media = assets, progressBar = req.progressBar, endCard = req.endCard,
+                                    voices = voices, wordByWord = req.wordByWord))
                                 c.store.save(p)
                                 p
                             }

@@ -20,6 +20,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.superessence.cuttinx.core.create.ScriptStudio
 import com.superessence.cuttinx.core.create.ScriptStyle
+import com.superessence.cuttinx.core.create.VoicePreset
 import com.superessence.cuttinx.core.model.AspectPreset
 import com.superessence.cuttinx.design.CxDesign
 import com.superessence.cuttinx.design.cxChip
@@ -32,6 +33,9 @@ data class ScriptRequest(
     val music: Boolean,
     val progressBar: Boolean,
     val endCard: Boolean,
+    /** Automatic voice-over (null = none). */
+    val voice: VoicePreset? = null,
+    val wordByWord: Boolean = false,
 )
 
 /** Colours of the host app (the phone and PC apps have their own theme objects). */
@@ -46,6 +50,9 @@ fun styleColors(s: ScriptStyle): List<Color> = when (s) {
     ScriptStyle.TECH -> listOf(Color(0xFFFF2BD6), Color(0xFF00E5FF))
     ScriptStyle.CHILL -> listOf(Color(0xFFFF9BEF), Color(0xFF6EC8FF))
     ScriptStyle.LYRICS -> listOf(Color(0xFFFF3D7F), Color(0xFFFFB13D))
+    ScriptStyle.MYSTERY -> listOf(Color(0xFF0B1A2E), Color(0xFF4A6A8A))
+    ScriptStyle.STEPS -> listOf(Color(0xFF2FB67C), Color(0xFFFFD21F))
+    ScriptStyle.NEWS -> listOf(Color(0xFFE5202E), Color(0xFF0B3B8C))
 }
 
 /**
@@ -60,6 +67,8 @@ fun ScriptStudioForm(
     busy: Boolean,
     onCreate: (ScriptRequest) -> Unit,
     modifier: Modifier = Modifier,
+    /** The platform can read the text aloud (speech synthesis). */
+    voiceAvailable: Boolean = false,
     mediaSlot: @Composable () -> Unit = {},
 ) {
     var style by remember { mutableStateOf(ScriptStyle.MOTIVATION) }
@@ -68,6 +77,9 @@ fun ScriptStudioForm(
     var music by remember { mutableStateOf(true) }
     var progress by remember { mutableStateOf(true) }
     var endCard by remember { mutableStateOf(true) }
+    var voiceOn by remember { mutableStateOf(voiceAvailable) }
+    var voice by remember { mutableStateOf(VoicePreset.NATURAL) }
+    var wordByWord by remember { mutableStateOf(false) }
     val scenes = remember(script, style) { if (script.isBlank()) emptyList() else ScriptStudio.scenes(script, style) }
     val total = ScriptStudio.totalUs(scenes) + if (endCard && scenes.isNotEmpty()) ScriptStudio.END_US else 0L
 
@@ -128,11 +140,18 @@ fun ScriptStudioForm(
         Text("FONDS ET OPTIONS", color = colors.dim, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.5.sp)
         Spacer(Modifier.height(6.dp))
         mediaSlot()
+        if (voiceAvailable && style != ScriptStyle.LYRICS) {
+            Option("Voix off automatique (le texte est lu à voix haute)", voiceOn, colors) { voiceOn = it }
+            if (voiceOn) FlowRow(Modifier.padding(bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                for (v in VoicePreset.entries) Text(v.label, Modifier.cxChip(v == voice, colors.accent, colors.line) { voice = v }, color = if (v == voice) colors.accent else colors.text, fontSize = 13.sp)
+            }
+        }
+        Option("Mot à mot (les mots apparaissent au rythme de la lecture)", wordByWord, colors) { wordByWord = it }
         Option("Musique du style (générée par CUTTINX, libre de droits)", music, colors) { music = it }
         Option("Barre de progression", progress, colors) { progress = it }
         Option("Carte de fin (« Merci d'avoir regardé »)", endCard, colors) { endCard = it }
         Spacer(Modifier.height(16.dp))
-        Button({ onCreate(ScriptRequest(script, style, aspect, music, progress, endCard)) }, Modifier.fillMaxWidth().height(52.dp), enabled = scenes.isNotEmpty() && !busy,
+        Button({ onCreate(ScriptRequest(script, style, aspect, music, progress, endCard, voice.takeIf { voiceAvailable && voiceOn && style != ScriptStyle.LYRICS }, wordByWord)) }, Modifier.fillMaxWidth().height(52.dp), enabled = scenes.isNotEmpty() && !busy,
             shape = CxDesign.Button, colors = ButtonDefaults.buttonColors(containerColor = colors.accent, contentColor = colors.onAccent)) {
             Text(if (busy) "Création de la vidéo…" else "Créer la vidéo", fontWeight = FontWeight.Bold, fontSize = 16.sp)
         }

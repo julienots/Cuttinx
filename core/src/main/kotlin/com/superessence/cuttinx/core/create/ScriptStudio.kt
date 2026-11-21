@@ -49,9 +49,24 @@ enum class ScriptStyle(
     CHILL("Citation douce", "Pensée du jour : vagues pastel, bokeh, écriture élégante, lo-fi",
         listOf(TextLook.MINIMAL, TextLook.Y2K, TextLook.CREDITS), listOf("bd_waves", "bd_bokeh_field", "bd_gradient_mesh"),
         listOf(320.0 to 200.0, 40.0 to 320.0, 280.0 to 180.0), listOf("liquid_morph", "fade", "dissolve"), "lofi", 130, 0xFF100C14),
+    // 4.5
+    MYSTERY("Mystère", "Énigmes et histoires qui font peur : brouillard, pluie, typographie de film, ambiance sombre",
+        listOf(TextLook.CREDITS, TextLook.TYPEWRITER, TextLook.HANDWRITTEN), listOf("bd_fog", "bd_rain", "bd_starfield"),
+        listOf(200.0 to 260.0, 210.0 to 230.0, 240.0 to 0.0), listOf("fade_black", "luma_fade", "ink"), "ambient", 135, 0xFF030305),
+    STEPS("Tuto en étapes", "Chaque ligne devient une étape numérotée : cahier, rayures, bulles et rythme clair",
+        listOf(TextLook.STICKER, TextLook.MARKER, TextLook.BUBBLE), listOf("bd_paper", "bd_stripes", "bd_gradient_mesh"),
+        listOf(45.0 to 210.0, 190.0 to 170.0, 160.0 to 200.0), listOf("swipe_up", "push_zoom", "slide"), "funk", 150, 0xFF101418),
+    NEWS("Actu flash", "Format journal : bandeaux rouges, plateau d'info animé, transitions nettes",
+        listOf(TextLook.NEWS, TextLook.BANNER, TextLook.MINIMAL), listOf("bd_newsroom", "bd_gradient_mesh", "bd_newsroom"),
+        listOf(215.0 to 355.0, 220.0 to 250.0, 200.0 to 0.0), listOf("wipe", "push_zoom", "slide"), "tech", 165, 0xFF06080F),
     LYRICS("Paroles (clip)", "Chaque ligne tombe pile sur la mesure de la musique, lampe à lave et tunnel",
         listOf(TextLook.Y2K, TextLook.NEON, TextLook.GLITCH), listOf("bd_lava", "bd_tunnel", "bd_gradient_mesh"),
         listOf(330.0 to 30.0, 190.0 to 300.0, 280.0 to 200.0), listOf("flash", "zoom_blur", "cells"), "pop", 0, 0xFF0A0510),
+}
+
+/** Voice of the automatic voice-over (speech rate, pitch), synthesised by the platform. */
+enum class VoicePreset(val label: String, val rate: Double, val pitch: Double) {
+    NATURAL("Naturelle", 1.0, 1.0), NARRATOR("Narrateur grave", 0.92, 0.8), ENERGETIC("Énergique", 1.15, 1.08), SOFT("Douce", 0.9, 1.06),
 }
 
 /** One screen of the script video. */
@@ -69,6 +84,10 @@ data class ScriptOptions(
     val endCard: Boolean = true,
     val endText: String = "Merci d'avoir regardé",
     val endCall: String = "Abonne-toi pour la suite",
+    /** Voice-over of each screen, in the order of [ScriptStudio.scenes] (null = this screen is silent). */
+    val voices: List<MediaAsset?> = emptyList(),
+    /** Words appear one after the other, at the speed they are read. */
+    val wordByWord: Boolean = false,
 )
 
 /**
@@ -83,6 +102,8 @@ object ScriptStudio {
     const val MAX_SCENE_US = 6_500_000L
     const val MAX_SCENES = 60
     const val END_US = 3_000_000L
+    /** Silence kept after a voice-over before the next screen. */
+    const val VOICE_TAIL_US = 300_000L
     private const val MAX_WORDS = 14
 
     private val sentenceEnd = Regex("(?<=[.!?…])\\s+")
@@ -91,17 +112,20 @@ object ScriptStudio {
     fun scenes(script: String, style: ScriptStyle, bpm: Int = defaultBpm(style)): List<ScriptScene> {
         val lines = script.replace("\r", "").split("\n").map { it.trim() }.filter { it.isNotEmpty() }
         val out = ArrayList<ScriptScene>()
+        var step = 0
         lines.forEachIndexed { li, raw ->
             val chapter = raw.startsWith("#")
             val line = raw.trimStart('#', ' ').replace("*", "").trim()
             if (line.isEmpty()) return@forEachIndexed
             val pieces = if (chapter || style == ScriptStyle.LYRICS) listOf(line) else line.split(sentenceEnd).flatMap { splitLong(it) }
-            for (piece in pieces) {
-                val words = wordCount(piece)
-                if (words == 0) continue
-                val isTitle = li == 0 && out.isEmpty() && !chapter && lines.size > 1 && words <= 8 && !piece.trimEnd().last().let { it == '.' || it == ',' }
+            pieces.forEachIndexed { pi, piece0 ->
+                val words = wordCount(piece0)
+                if (words == 0) return@forEachIndexed
+                val isTitle = li == 0 && out.isEmpty() && !chapter && lines.size > 1 && words <= 8 && !piece0.trimEnd().last().let { it == '.' || it == ',' }
+                // tutorial: every line is a numbered step (already numbered lines are kept as they are)
+                val piece = if (style == ScriptStyle.STEPS && !isTitle && !chapter && pi == 0 && !piece0.matches(Regex("^\\d+[.)].*"))) "${++step}. $piece0" else piece0
                 out += ScriptScene(piece, words, duration(words, style, bpm, chapter || isTitle), chapter, isTitle)
-                if (out.size >= MAX_SCENES) return out
+                if (out.size >= MAX_SCENES) return out.toList()
             }
         }
         return out
@@ -115,6 +139,9 @@ object ScriptStudio {
         ScriptStyle.PROMO -> "Le nouveau standard\nPlus léger. Plus rapide. Plus beau.\nUne autonomie de deux jours, une charge en vingt minutes.\nDisponible dès aujourd'hui.\n-20 % avec le code LANCEMENT."
         ScriptStyle.TECH -> "Le futur est déjà là\nEn 2030, ton assistant connaîtra ton agenda mieux que toi.\nLes voitures se gareront seules, les maisons s'éclaireront avant ton arrivée.\n# La vraie question\nQue feras-tu de tout ce temps gagné ?"
         ScriptStyle.CHILL -> "Pensée du jour\nRalentis.\nLes plus belles choses arrivent souvent quand on arrête de courir après.\nRespire, bois un café, regarde le ciel.\nTout va bien."
+        ScriptStyle.MYSTERY -> "Le phare abandonné\nEn 1900, trois gardiens disparaissent d'un phare, au large de l'Écosse.\nLa table est mise. Les manteaux sont encore accrochés.\n# Le journal de bord\nLa dernière page dit seulement : « Dieu veille sur nous. »\nPersonne ne les a jamais retrouvés.\nEt toi, tu y serais allé ?"
+        ScriptStyle.STEPS -> "Un café glacé maison en 1 minute\nRemplis un verre de glaçons.\nVerse un expresso bien serré.\nAjoute du lait froid jusqu'en haut.\nSucre avec un peu de sirop d'érable.\nMélange, et c'est prêt !"
+        ScriptStyle.NEWS -> "Flash info\nUne nouvelle étoile a été repérée cette nuit par des astronomes amateurs.\nElle serait visible à l'œil nu dès la semaine prochaine.\n# À retenir\nLevez les yeux vers l'est, juste après le coucher du soleil.\nOn vous tient informés."
         ScriptStyle.LYRICS -> "Je marche seul dans la ville qui dort\nLes néons dansent, je n'ai pas sommeil\nJe garde ton nom au fond de mon corps\nEt chaque nuit je t'attends jusqu'au soleil\nOh oh, jusqu'au soleil\nOh oh, jusqu'au soleil"
     }
 
@@ -163,10 +190,15 @@ object ScriptStudio {
      */
     fun build(base: Project, script: String, style: ScriptStyle, options: ScriptOptions = ScriptOptions()): Project {
         val bpm = options.bpm ?: defaultBpm(style)
-        val scenes = scenes(script, style, bpm)
+        val scenes = scenes(script, style, bpm).mapIndexed { i, s ->
+            // with a voice-over, a screen stays at least as long as its voice (+ a breath)
+            val v = options.voices.getOrNull(i)?.durationUs ?: 0L
+            if (v > 0 && style != ScriptStyle.LYRICS) s.copy(durationUs = maxOf(s.durationUs, v + VOICE_TAIL_US + 400_000)) else s
+        }
         require(scenes.isNotEmpty()) { "Écris au moins une phrase" }
         var p = base.copy(tracks = emptyList(), markers = emptyList())
         for (m in options.media) p = TimelineEditor.addMedia(p, m)
+        for (v in options.voices.filterNotNull().distinctBy { it.id }) p = TimelineEditor.addMedia(p, v)
         options.music?.let { p = TimelineEditor.addMedia(p, it) }
         val (p0, main) = TimelineEditor.mainTrack(p); p = p0
         val portrait = p.format.height >= p.format.width
@@ -206,17 +238,29 @@ object ScriptStudio {
                 s.chapter -> style.looks.last()
                 else -> style.looks[(i + if (scenes.first().title) 0 else 1) % style.looks.size]
             }
+            val voice = options.voices.getOrNull(i)
             val clip = Titles.title(s.text, start, dur, look, posY = if (s.chapter) 0.4 else 0.47).let { tc ->
                 val st = tc.text!!.style
-                tc.copy(name = "Écran ${i + 1}", text = tc.text.copy(maxWidth = if (portrait) 0.84 else 0.76,
-                    style = st.copy(sizeSp = sizeFor(st.sizeSp, s.text, portrait) * (if (s.title) 1.15 else 1.0))))
+                var txt = tc.text.copy(maxWidth = if (portrait) 0.84 else 0.76, style = st.copy(sizeSp = sizeFor(st.sizeSp, s.text, portrait) * (if (s.title) 1.15 else 1.0)))
+                if (options.wordByWord && !s.title && !s.chapter) {
+                    // the words appear at the speed they are spoken (or read)
+                    val reveal = (voice?.durationUs ?: (s.words * 60_000_000L / maxOf(style.wpm, 120))).coerceIn(400_000, dur * 9 / 10)
+                    txt = txt.copy(animIn = TextAnimation.KARAOKE, animInUs = reveal)
+                }
+                tc.copy(name = "Écran ${i + 1}", text = txt)
             }
             p = Kit.place(p, TrackKind.TEXT, "Script", clip)
+            if (voice != null && voice.durationUs > 0) {
+                val vc = Clip(Ids.new("clp"), ClipKind.MEDIA, voice.id, "Voix ${i + 1}", start, 0, minOf(voice.durationUs, c.endUs - start))
+                p = placeVoice(p, vc)
+            }
             if (s.chapter || s.title) p = p.copy(markers = p.markers + Marker(Ids.new("mrk"), c.startUs, s.text.take(40)))
         }
         // ---- music, looped to cover the whole video, fading out at the end
         if (options.endCard) p = Titles.endCard(p, options.endText, options.endCall)
         options.music?.let { m -> p = addMusic(p, m) }
+        // the music steps back under the voice
+        if (options.music != null && options.voices.any { it != null }) p = com.superessence.cuttinx.core.smart.SmartTools.autoDuck(p, 0.22)
         if (options.progressBar) p = ProTools.progressBar(p)
         return p.copy(name = base.name.ifBlank { scenes.first().text.take(32) })
     }
@@ -246,6 +290,12 @@ object ScriptStudio {
 
     private fun fx(id: String, vararg prm: Pair<String, Double>): EffectInstance? =
         EffectRegistry[id]?.let { d -> EffectInstance(Ids.new("fx"), id, d.defaults() + prm.toMap().filterKeys { d.param(it) != null }) }
+
+    private fun placeVoice(p: Project, clip: Clip): Project {
+        val existing = p.tracks.firstOrNull { it.kind == TrackKind.AUDIO && it.audioRole == AudioRole.VOICE_OVER && it.clips.none { c -> c.startUs < clip.endUs && clip.startUs < c.endUs } }
+        val (q, tr) = if (existing != null) p to existing else TimelineEditor.addTrack(p, TrackKind.AUDIO, "Voix off", AudioRole.VOICE_OVER)
+        return TimelineEditor.insertClip(q, tr.id, clip)
+    }
 
     private fun addMusic(p: Project, m: MediaAsset): Project {
         val total = p.durationUs

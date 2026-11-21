@@ -119,6 +119,6 @@ class V35Test {
     }
 
     @Test fun whatsNew() {
-        assertEquals("4.0", Releases.current.version)
+        assertEquals("4.5", Releases.current.version)
     }
 }

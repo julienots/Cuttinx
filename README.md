@@ -56,6 +56,12 @@ fois, sur demande.
   inversée, bass drop, explosion, ba dum tss, disque rayé, sons 8-bit, jingles d'intro / fin…),
   20 effets de voix (hélium, monstre, alien, fantôme, sous l'eau, talkie-walkie…), réducteur de bruit
   de fond et « voix studio » en un geste, tutoriel pas à pas et guide intégré avec recherche.
+- **CUTTINX 4.5 — la voix du Studio Script** : **voix off automatique** (synthèse vocale du téléphone, ou de
+  Windows sur PC, sans réseau quand une voix française est installée) : chaque écran dure le temps de sa voix,
+  la voix est posée sur une piste « Voix off » et la musique baisse toute seule pendant qu'elle parle ; 4 voix
+  (naturelle, narrateur grave, énergique, douce). Mode **mot à mot** (les mots apparaissent au rythme de la voix
+  ou de la lecture). 3 styles : **Mystère**, **Tuto en étapes** (numérotation automatique) et **Actu flash**.
+  6 fonds animés : brouillard, pluie sur la vitre, cahier, plateau d'info, pluie de confettis, pluie de code.
 - **CUTTINX 4.0 — Studio Script (texte → vidéo)** : colle un texte, une idée ou des paroles ; chaque phrase
   devient un écran animé (lignes, phrases, puis virgules pour les phrases longues), affiché le temps de le lire,
   avec un fond animé ou tes photos / vidéos (zoom lent, assombries pour la lisibilité), un style de texte animé,

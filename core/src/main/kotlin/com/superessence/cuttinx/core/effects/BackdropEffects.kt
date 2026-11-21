@@ -173,6 +173,107 @@ internal object BackdropEffects {
             vec3 col = mix(hueColor(uP[0]), hueColor(uP[1]) * 0.9, dot1);
             """)
         },
+        // ---- 4.5
+        bg("bd_fog", "Brouillard", 210.0, 250.0, desc = "Nappes de brume qui glissent lentement dans la nuit : mystère garanti") {
+            out("""
+            float t = uTime * uP[2] * 0.15;
+            vec2 q = uv * vec2(uResolution.x / uResolution.y, 1.0) * 2.0;
+            float f = 0.0; float a = 0.5; vec2 r = q + vec2(t, 0.0);
+            for (int i = 0; i < 5; i++) { f += a * noise(r); r = r * 2.02 + vec2(t * 0.7, 0.3); a *= 0.5; }
+            float g = 0.0; a = 0.5; r = q * 0.7 - vec2(t * 1.6, 0.0);
+            for (int i = 0; i < 4; i++) { g += a * noise(r); r *= 2.1; a *= 0.5; }
+            vec3 sky = mix(hueColor(uP[1]) * 0.03, hueColor(uP[0]) * 0.1, uv.y);
+            vec3 col = sky + mix(hueColor(uP[0]), vec3(0.8), 0.6) * (smoothstep(0.3, 0.8, f) * 0.55 + smoothstep(0.35, 0.85, g) * 0.4 * (1.0 - uv.y));
+            col += vec3(0.9, 0.95, 1.0) * exp(-length((uv - vec2(0.75, 0.82)) * vec2(uResolution.x / uResolution.y, 1.0)) * 9.0) * 0.35;
+            """)
+        },
+        bg("bd_rain", "Pluie sur la vitre", 215.0, 35.0, desc = "Gouttes qui coulent sur une vitre devant des lumières de ville floues") {
+            out("""
+            float t = uTime * uP[2];
+            vec2 q = uv * vec2(uResolution.x / uResolution.y, 1.0);
+            vec3 col = mix(hueColor(uP[0]) * 0.06, hueColor(uP[0]) * 0.14, uv.y);
+            for (int i = 0; i < 14; i++) {
+                float fi = float(i);
+                vec2 c = vec2(hash(vec2(fi, 7.0)) * uResolution.x / uResolution.y, hash(vec2(fi, 9.0)) * 0.7);
+                float r = 0.05 + hash(vec2(fi, 11.0)) * 0.09;
+                col += mix(hueColor(uP[1]), hueColor(uP[0] + 40.0), hash(vec2(fi, 13.0))) * smoothstep(r, 0.0, length(q - c)) * 0.22;
+            }
+            vec2 g = q * vec2(14.0, 3.0);
+            vec2 id = floor(g); vec2 f = fract(g) - 0.5;
+            float h = hash(id);
+            float y = fract(h * 7.0 - t * (0.15 + h * 0.2)) - 0.5;
+            float drop = smoothstep(0.09, 0.0, length((f - vec2((h - 0.5) * 0.5, -y)) * vec2(1.0, 0.6)));
+            float trail = smoothstep(0.03, 0.0, abs(f.x - (h - 0.5) * 0.5)) * step(-y, f.y) * smoothstep(0.5, -0.5, f.y) * 0.3;
+            col += vec3(0.7, 0.8, 0.9) * (drop * 0.6 + trail * 0.3) * step(0.45, h);
+            """)
+        },
+        bg("bd_paper", "Cahier", 45.0, 210.0, desc = "Feuille de cahier à lignes, marge rouge et légère texture de papier") {
+            out("""
+            vec2 px = uv * uResolution;
+            float grain = noise(px * 0.8) * 0.04 + noise(px * 0.05 + uTime * uP[2] * 0.02) * 0.03;
+            vec3 paper = mix(vec3(0.98, 0.96, 0.9), mix(vec3(1.0), hueColor(uP[0]), 0.12), 0.5) - grain;
+            float line = smoothstep(1.5, 0.0, abs(mod(px.y, uResolution.y / 22.0) - 1.0));
+            vec3 col = mix(paper, mix(vec3(0.6, 0.75, 0.95), hueColor(uP[1]), 0.4), line * 0.6);
+            float margin = smoothstep(1.5, 0.0, abs(px.x - uResolution.x * 0.12));
+            col = mix(col, vec3(0.9, 0.3, 0.35), margin * 0.8);
+            col *= 1.0 - 0.12 * length(uv - 0.5);
+            """)
+        },
+        bg("bd_newsroom", "Plateau d'info", 215.0, 355.0, desc = "Décor de journal télévisé : écrans, globe en lignes et bandes lumineuses") {
+            out("""
+            float t = uTime * uP[2];
+            float ar = uResolution.x / uResolution.y;
+            vec3 col = mix(hueColor(uP[0]) * 0.08, hueColor(uP[0]) * 0.28, uv.y);
+            vec2 d = (uv - vec2(0.5, 0.62)) * vec2(ar, 1.0);
+            float r = length(d);
+            float globe = smoothstep(0.32, 0.31, r);
+            float lat = smoothstep(0.43, 0.49, abs(fract(d.y / 0.32 * 4.0) - 0.5));
+            float lon = smoothstep(0.43, 0.49, abs(fract(d.x / sqrt(max(0.0001, 0.1024 - d.y * d.y)) * 3.0 + t * 0.15) - 0.5));
+            col = mix(col, col * 0.55, globe);
+            col += mix(hueColor(uP[0] + 10.0), vec3(1.0), 0.3) * globe * max(lat, lon) * 0.7;
+            col += hueColor(uP[0]) * smoothstep(0.012, 0.0, abs(r - 0.32)) * 0.6;
+            float band = step(0.14, uv.y) * step(uv.y, 0.22);
+            col = mix(col, hueColor(uP[1]) * 0.75, band);
+            float sweep = smoothstep(0.1, 0.0, abs(fract(uv.x * 0.5 - t * 0.2) - 0.5)) * band;
+            col += sweep * 0.25;
+            col += hueColor(uP[0]) * smoothstep(0.004, 0.0, abs(uv.y - 0.27)) * 0.5;
+            """)
+        },
+        bg("bd_confetti", "Pluie de confettis", 330.0, 50.0, desc = "Des confettis de toutes les couleurs tombent en tournoyant : c'est la fête") {
+            out("""
+            float t = uTime * uP[2];
+            vec3 col = mix(hueColor(uP[0]) * 0.22, hueColor(uP[1]) * 0.18, uv.y);
+            for (int l = 0; l < 3; l++) {
+                float fl = float(l);
+                float sc = 9.0 + fl * 6.0;
+                vec2 q = uv * vec2(sc * uResolution.x / uResolution.y, sc);
+                q.y += t * (0.8 + fl * 0.3);
+                vec2 id = floor(q); vec2 f = fract(q) - 0.5;
+                float h = hash(id + fl * 3.0);
+                vec2 pq = rotate2(f - (vec2(hash(id + 1.0), hash(id + 2.0)) - 0.5) * 0.5, t * (2.0 + h * 4.0) + h * 6.0);
+                pq.y *= 1.0 + 2.0 * abs(sin(t * 3.0 + h * 10.0));
+                float piece = step(abs(pq.x), 0.12) * step(abs(pq.y), 0.06) * step(0.4, h);
+                col = mix(col, hueColor(h * 720.0), piece);
+            }
+            """)
+        },
+        bg("bd_code_rain", "Pluie de code", 130.0, 170.0, desc = "Colonnes de caractères lumineux qui tombent, ambiance hacker") {
+            out("""
+            float t = uTime * uP[2];
+            vec2 cell = vec2(14.0, 18.0);
+            vec2 g = uv * uResolution / cell;
+            vec2 id = floor(g); vec2 f = fract(g);
+            float speed = 4.0 + hash(vec2(id.x, 3.0)) * 8.0;
+            float head = fract(hash(vec2(id.x, 1.0)) - t * speed / (uResolution.y / cell.y));
+            float y = 1.0 - uv.y;
+            float dist = fract(head - uv.y + 1.0);
+            float trail = pow(1.0 - dist, 6.0);
+            float glyph = step(0.35, hash(id + floor(t * 6.0 + hash(id) * 10.0))) * step(0.2, f.x) * step(f.x, 0.8) * step(0.15, f.y) * step(f.y, 0.85);
+            glyph *= step(0.5, hash(floor(f * 3.0) + id * 1.7 + floor(t * 3.0)));
+            vec3 col = hueColor(uP[0]) * glyph * trail * 1.2 + vec3(0.8, 1.0, 0.85) * glyph * smoothstep(0.03, 0.0, dist) * (1.0 - y * 0.0);
+            col += hueColor(uP[1]) * 0.03;
+            """)
+        },
         bg("bd_tunnel", "Tunnel de lumière", 190.0, 300.0, desc = "On fonce dans un tunnel d'anneaux lumineux") {
             out("""
             vec2 d = (uv - 0.5) * vec2(uResolution.x / uResolution.y, 1.0);

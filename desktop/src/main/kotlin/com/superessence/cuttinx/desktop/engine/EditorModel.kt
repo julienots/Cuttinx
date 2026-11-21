@@ -73,8 +73,14 @@ class EditorModel(val home: File = File(System.getProperty("user.home"), "Cuttin
             val music = if (req.music) Synth.musicList.first { it.id == req.style.musicId }.let { e -> resourceAsset("music", e.id, e.name, "Musiques") { Synth.music(e.id) } } else null
             val now = System.currentTimeMillis()
             val base = Project(Ids.new("prj"), "", now, now, ProjectFormat.forAspect(req.aspect, 1080, 30))
+            val voices = req.voice?.let { preset ->
+                message.value = "Voix off en cours…"
+                val texts = com.superessence.cuttinx.core.create.ScriptStudio.scenes(req.script, req.style).map { it.text }
+                runCatching { PcVoice.synthesize(texts, File(resDir, "voix/${base.id}"), preset) }.getOrDefault(texts.map { null })
+                    .map { f -> f?.let { runCatching { PcMedia.probe(it) }.getOrNull()?.copy(folder = "Voix off") } }
+            } ?: emptyList()
             val p = com.superessence.cuttinx.core.create.ScriptStudio.build(base, req.script, req.style,
-                com.superessence.cuttinx.core.create.ScriptOptions(music = music, media = assets, progressBar = req.progressBar, endCard = req.endCard))
+                com.superessence.cuttinx.core.create.ScriptOptions(music = music, media = assets, progressBar = req.progressBar, endCard = req.endCard, voices = voices, wordByWord = req.wordByWord))
             store.save(p)
             p
         }

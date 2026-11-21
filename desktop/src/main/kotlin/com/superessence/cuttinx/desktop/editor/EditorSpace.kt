@@ -185,6 +185,7 @@ private fun ScriptStudioDialog(m: EditorModel, onClose: () -> Unit) {
                     com.superessence.cuttinx.script.ScriptColors(LocalAccent.current, Color.Black, Cx.Panel, Cx.Line, Color.White, Cx.Dim),
                     busy = busy,
                     modifier = Modifier.fillMaxSize(),
+                    voiceAvailable = com.superessence.cuttinx.desktop.engine.PcVoice.available,
                     mediaSlot = {
                         Row(Modifier.fillMaxWidth().padding(bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                             Text(if (files.isEmpty()) "Fonds animés (ou ajoute tes photos / vidéos)" else "${files.size} photo(s) / vidéo(s) en fond", Modifier.weight(1f), color = Color.White)

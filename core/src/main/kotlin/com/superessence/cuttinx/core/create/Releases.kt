@@ -5,6 +5,13 @@ object Releases {
     class Entry(val version: String, val title: String, val items: List<Pair<String, String>>)
 
     val all = listOf(
+        Entry("4.5", "La voix du Studio Script", listOf(
+            "Voix off automatique" to "Ton texte est lu à voix haute par la synthèse vocale du téléphone (ou de Windows sur PC) : chaque écran dure le temps de la voix et la musique baisse toute seule pendant qu'elle parle",
+            "4 voix" to "Naturelle, narrateur grave, énergique, douce",
+            "Mot à mot" to "Les mots apparaissent un par un, au rythme de la voix ou de la lecture",
+            "3 nouveaux styles" to "Mystère (brouillard, pluie), Tuto en étapes (numérotation automatique), Actu flash (plateau d'info)",
+            "6 nouveaux fonds animés" to "Brouillard, pluie sur la vitre, cahier, plateau d'info, pluie de confettis, pluie de code",
+        )),
         Entry("4.0", "Studio Script", listOf(
             "Studio Script : écris, CUTTINX filme" to "Colle un texte, une idée ou des paroles : chaque phrase devient un écran animé, au bon rythme de lecture, avec fond animé ou tes photos, transitions, musique et carte de fin. Une vraie vidéo modifiable, faite sur le téléphone",
             "7 styles de vidéo" to "Motivation, Le savais-tu ?, Storytime, Pub / promo, Tech / futur, Citation douce, et Paroles (chaque ligne tombe sur la mesure de la musique)",
