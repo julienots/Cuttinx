@@ -37,7 +37,7 @@ import kotlin.math.min
 /** Video preview with direct manipulation of the selected layer (move, pinch-scale, rotate). */
 @UnstableApi
 @Composable
-fun PreviewPane(vm: EditorViewModel, project: Project, positionUs: Long, selected: Clip?, buffering: Boolean, error: String?, modifier: Modifier = Modifier, notice: String? = null) {
+fun PreviewPane(vm: EditorViewModel, project: Project, position: State<Long>, selected: Clip?, buffering: Boolean, error: String?, modifier: Modifier = Modifier, notice: String? = null) {
     val ctx = LocalContext.current
     val surface = remember { SurfaceView(ctx) }
     DisposableEffect(surface) { vm.preview.attach(surface); onDispose { vm.preview.detach(surface) } }
@@ -49,11 +49,12 @@ fun PreviewPane(vm: EditorViewModel, project: Project, positionUs: Long, selecte
             val guides by vm.guides.collectAsState()
             if (guides != PreviewGuides.NONE) GuidesOverlay(guides)
             if (selected != null && (selected.kind != ClipKind.ADJUSTMENT) && project.track(project.findClip(selected.id)?.first?.id ?: "")?.kind != TrackKind.AUDIO) {
-                Gizmo(vm, project, selected, positionUs)
+                Gizmo(vm, project, selected, position)
             } else {
                 // tap on the picture selects the top-most visual layer under the finger
-                Box(Modifier.fillMaxSize().pointerInput(project, positionUs) {
-                    detectTapGestures { o -> pickLayer(project, positionUs, o.x / size.width, o.y / size.height)?.let { vm.select(it) } }
+                // keyed on the project only: the gesture detector is not restarted at every frame while playing
+                Box(Modifier.fillMaxSize().pointerInput(project) {
+                    detectTapGestures { o -> pickLayer(project, vm.position, o.x / size.width, o.y / size.height)?.let { vm.select(it) } }
                 })
             }
             if (buffering) CircularProgressIndicator(Modifier.align(Alignment.Center).size(28.dp), color = Cx.Yellow, strokeWidth = 2.dp)
@@ -106,7 +107,8 @@ private fun pickLayer(p: Project, t: Long, nx: Float, ny: Float): String? {
 
 @UnstableApi
 @Composable
-private fun Gizmo(vm: EditorViewModel, p: Project, c: Clip, positionUs: Long) {
+private fun Gizmo(vm: EditorViewModel, p: Project, c: Clip, position: State<Long>) {
+    val positionUs = position.value
     val rel = (positionUs - c.startUs).coerceIn(0, c.durationUs)
     val active = c.contains(positionUs)
     val g = remember(c, rel, p.format) { layerGeometry(p, c, rel) } ?: return
@@ -130,8 +132,8 @@ private fun Gizmo(vm: EditorViewModel, p: Project, c: Clip, positionUs: Long) {
             }
             if (rotation != 0f) vm.setAnimated(Prop.ROTATION, lt.rotation + rotation) { x, v -> x.copy(transform = x.transform.copy(rotation = v)) }
         }
-    }.pointerInput(p, positionUs) {
-        detectTapGestures { o -> vm.select(pickLayer(p, positionUs, o.x / size.width, o.y / size.height)) }
+    }.pointerInput(p) {
+        detectTapGestures { o -> vm.select(pickLayer(p, vm.position, o.x / size.width, o.y / size.height)) }
     }) {
         val sx = size.width / p.format.width; val sy = size.height / p.format.height
         val cx = g[0] * sx; val cy = g[1] * sy; val w = g[2] * sx; val h = g[3] * sy

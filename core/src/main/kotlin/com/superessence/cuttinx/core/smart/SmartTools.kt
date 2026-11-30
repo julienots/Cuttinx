@@ -410,7 +410,8 @@ object SmartTools {
         val ids = main.clips.filter { it.kind == ClipKind.MEDIA }.map { it.id }.toSet()
         return TimelineEditor.mapClips(p) { c ->
             if (c.id !in ids) c
-            else c.copy(effects = c.effects.filterNot { e -> e.id.startsWith("look_") } + preset.effects.map { it.copy(id = "look_" + Ids.new()) })
+            // one filter per shot: the look replaces the previous filter/look instead of piling up
+            else c.copy(effects = com.superessence.cuttinx.core.effects.Filters.apply(c.effects.filterNot { e -> e.id.startsWith("look_") }, preset))
         }
     }
 

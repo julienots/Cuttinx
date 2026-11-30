@@ -69,7 +69,7 @@ const val TIMELINE_MAX_ZOOM = 6000f
 @Composable
 fun TimelineView(
     project: Project,
-    positionUs: Long,
+    positionUs: () -> Long,
     selection: Set<String>,
     pxPerSecond: Float,
     onZoom: (Float) -> Unit,
@@ -104,8 +104,11 @@ fun TimelineView(
     val smallPaint = remember { Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF9A9AA6.toInt(); textSize = 24f } }
     with(density) { labelPaint.textSize = 11.dp.toPx(); smallPaint.textSize = 9.dp.toPx() }
 
-    val pos = scrub ?: positionUs
-    val latestPos by rememberUpdatedState(pos)
+    // the playhead position is read only where it is needed (gestures, drawing): while playing the
+    // timeline is redrawn, not recomposed
+    val posProvider = rememberUpdatedState(positionUs)
+    fun currentPos(): Long = scrub ?: posProvider.value()
+    val sortedClips = remember(project.tracks) { project.tracks.associate { it.id to it.sortedClips() } }
     val latestPx by rememberUpdatedState(pxPerSecond)
     val latestProject by rememberUpdatedState(project)
     val latestSel by rememberUpdatedState(selection)
@@ -116,9 +119,9 @@ fun TimelineView(
             val down = awaitFirstDown(requireUnconsumed = false)
             val w = size.width.toFloat()
             val centerX = headerW + (w - headerW) / 2
-            fun xToUs(x: Float, p: Long = latestPos) = p + ((x - centerX) / latestPx * 1_000_000).roundToLong()
-            val hit = hitTest(down.position, latestProject, tracks(latestProject), latestPos, latestPx, centerX, headerW, rulerH, vScroll, rowHLatest, gap, handleW, latestSel, addRowH)
-            val startPos = latestPos
+            fun xToUs(x: Float, p: Long = currentPos()) = p + ((x - centerX) / latestPx * 1_000_000).roundToLong()
+            val hit = hitTest(down.position, latestProject, tracks(latestProject), currentPos(), latestPx, centerX, headerW, rulerH, vScroll, rowHLatest, gap, handleW, latestSel, addRowH)
+            val startPos = currentPos()
             var moved = false
             var pinching = false
             var mode: Hit? = null
@@ -192,7 +195,7 @@ fun TimelineView(
                     }
                     else -> {
                         val dx = ch.position.x - lastX
-                        val np = (latestPos - (dx / latestPx * 1_000_000).roundToLong()).coerceIn(0, max(0, latestProject.durationUs))
+                        val np = (currentPos() - (dx / latestPx * 1_000_000).roundToLong()).coerceIn(0, max(0, latestProject.durationUs))
                         scrub = np; cb.onSeek(np)
                         vScroll = (vScroll - (ch.position.y - lastY)).coerceIn(0f, max(0f, contentHeight(tracks(latestProject), rowHLatest, gap, addRowH) - (size.height - rulerH)))
                     }
@@ -214,6 +217,7 @@ fun TimelineView(
             dragClip = null; trimMode = null; snapLine = null; scrub = null
         }
     }) {
+        val pos = currentPos()
         val w = size.width
         val centerX = headerW + (w - headerW) / 2
         val pxPerUs = pxPerSecond / 1_000_000f
@@ -235,7 +239,7 @@ fun TimelineView(
                 val h = rowH(t)
                 if (y + h > rulerH && y < size.height) {
                     drawRect(Color(0xFF121215), Offset(headerW, y), Size(w - headerW, h))
-                    val sorted = t.sortedClips()
+                    val sorted = sortedClips[t.id] ?: t.sortedClips()
                     for ((ci, c) in sorted.withIndex()) {
                         if (c.endUs < visStart || c.startUs > visEnd) continue
                         val isDragged = dragClip == c.id

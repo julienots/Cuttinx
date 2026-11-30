@@ -61,5 +61,5 @@ class V45Test {
         }
     }
 
-    @Test fun whatsNew() = assertEquals("4.5", Releases.current.version)
+    @Test fun whatsNew() = assertEquals("4.6", Releases.current.version)
 }

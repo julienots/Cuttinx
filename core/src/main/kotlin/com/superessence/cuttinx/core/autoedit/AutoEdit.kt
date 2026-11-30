@@ -134,7 +134,7 @@ object AutoEditPlanner {
             decisions += Decision("look", "Filtre « $name »", "Appliqué à tous les plans")
             if ("look" !in rejected) {
                 val preset = Presets.builtIn.first { it.name == name }
-                for (id in clipIds) p = TimelineEditor.updateClip(p, id) { it.copy(effects = it.effects + Presets.instantiate(preset)) }
+                for (id in clipIds) p = TimelineEditor.updateClip(p, id) { it.copy(effects = com.superessence.cuttinx.core.effects.Filters.apply(it.effects, preset)) }
             }
         }
         // music

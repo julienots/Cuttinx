@@ -123,20 +123,34 @@ fun FiltersPanel(vm: EditorViewModel, sel: Clip?) {
     var renameId by remember { mutableStateOf<String?>(null) }
     val exportDoc = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri -> if (uri != null) runCatching { ctx.contentResolver.openOutputStream(uri)!!.use { it.write(vm.c.presets.exportText().toByteArray()) } }.onSuccess { vm.message.value = "Préréglages exportés" } }
     val importDoc = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) runCatching { val n = vm.c.presets.importText(ctx.contentResolver.openInputStream(uri)!!.bufferedReader().readText()); vm.message.value = "$n préréglage(s) importé(s)" }.onFailure { vm.message.value = it.message } }
-    if (sel == null) InfoCard("Sélectionnez un plan pour lui appliquer un filtre, ou appliquez-le à tous les plans.")
+    if (sel == null) InfoCard("Sélectionnez un plan pour lui mettre un filtre. Sans sélection, le filtre est posé sur un calque à la tête de lecture.")
+    // one filter per plan: the active one is highlighted, choosing another one replaces it
+    val active = vm.activeFilter()
+    val activePreset = vm.findPreset(active?.first)
+    if (active != null) {
+        var amount by remember(active.first, sel?.id) { mutableFloatStateOf((active.second * 100).toFloat()) }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            ValueSlider("Intensité · ${activePreset?.name ?: "filtre"}", amount, 0f..100f, { amount = it; vm.setFilterAmount(it / 100.0) }, Modifier.weight(1f), default = 100f, unit = "%", decimals = 0)
+            TextButton({ vm.removeFilter() }) { Text("Retirer") }
+        }
+    }
     SectionTitle("Filtres CUTTINX · ${Presets.builtIn.size}")
     var cat by remember { mutableStateOf<String?>(null) }
     ChoiceChips(listOf<String?>(null) + Presets.CATEGORIES, cat, { it ?: "Tous" }, { cat = it })
     Spacer(Modifier.height(8.dp))
+    val tiles: List<EffectPreset?> = listOf<EffectPreset?>(null) + Presets.builtIn.filter { cat == null || it.category == cat }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Presets.builtIn.filter { cat == null || it.category == cat }.chunked(3).forEach { row ->
+        tiles.chunked(3).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                row.forEach { pr -> PreviewTile(vm, sel, pr.id, pr.effects, pr.name, null, Modifier.weight(1f), onClick = { vm.applyPreset(pr) }, onLong = { vm.applyPresetToAll(pr) }) }
+                row.forEach { pr ->
+                    if (pr == null) PreviewTile(vm, sel, "none", emptyList(), "Aucun", null, Modifier.weight(1f), selected = active == null, onClick = { vm.removeFilter() })
+                    else PreviewTile(vm, sel, pr.id, pr.effects, pr.name, null, Modifier.weight(1f), selected = active?.first == pr.id, onClick = { vm.applyPreset(pr) }, onLong = { vm.applyPresetToAll(pr) })
+                }
                 repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
             }
         }
     }
-    Text("Appui long : appliquer à tous les plans.", style = MaterialTheme.typography.labelSmall, color = LocalCx.current.dim)
+    Text("Un seul filtre par plan : en choisir un autre le remplace. Appui long : le mettre sur tous les plans.", style = MaterialTheme.typography.labelSmall, color = LocalCx.current.dim)
     SectionTitle("Mes préréglages", action = {
         Row {
             TextButton({ importDoc.launch(arrayOf("application/json", "*/*")) }) { Text("Importer") }
@@ -146,7 +160,7 @@ fun FiltersPanel(vm: EditorViewModel, sel: Clip?) {
     if (sel != null && sel.effects.isNotEmpty()) OutlinedButton({ saveDialog = true }, shape = com.superessence.cuttinx.design.CxDesign.Button) { Icon(Icons.Default.Save, null); Text(" Enregistrer les effets de ce plan") }
     user.forEach { pr ->
         Row(Modifier.fillMaxWidth().padding(vertical = 2.dp).clip(RoundedCornerShape(10.dp)).background(LocalCx.current.panel2).clickable { vm.applyPreset(pr) }.padding(start = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(pr.name, Modifier.weight(1f)); Text("${pr.effects.size} effet(s)", color = LocalCx.current.dim, style = MaterialTheme.typography.labelSmall)
+            Text(pr.name, Modifier.weight(1f), color = if (active?.first == pr.id) LocalCx.current.accent else MaterialTheme.colorScheme.onSurface); Text("${pr.effects.size} effet(s)", color = LocalCx.current.dim, style = MaterialTheme.typography.labelSmall)
             IconButton({ renameId = pr.id }) { Icon(Icons.Default.Edit, "Renommer", Modifier.size(16.dp)) }
             IconButton({ vm.c.presets.duplicate(pr.id) }) { Icon(Icons.Default.ContentCopy, "Dupliquer", Modifier.size(16.dp)) }
             IconButton({ vm.c.presets.delete(pr.id) }) { Icon(Icons.Default.Delete, "Supprimer", Modifier.size(16.dp)) }
@@ -161,7 +175,7 @@ fun FiltersPanel(vm: EditorViewModel, sel: Clip?) {
  * the playhead, or a sample picture), with its name underneath.
  */
 @Composable
-private fun PreviewTile(vm: EditorViewModel, sel: Clip?, id: String, effects: List<EffectInstance>, name: String, tag: String?, modifier: Modifier, onClick: () -> Unit, onLong: (() -> Unit)? = null) {
+private fun PreviewTile(vm: EditorViewModel, sel: Clip?, id: String, effects: List<EffectInstance>, name: String, tag: String?, modifier: Modifier, selected: Boolean = false, onClick: () -> Unit, onLong: (() -> Unit)? = null) {
     val ctx = LocalContext.current
     val cx = LocalCx.current
     val p = vm.current
@@ -176,13 +190,14 @@ private fun PreviewTile(vm: EditorViewModel, sel: Clip?, id: String, effects: Li
         }.getOrNull()?.asImageBitmap()
     }
     Column(modifier.clip(CxDesign.Card).then(if (onLong != null) Modifier.combinedClickableCompat2(onClick, onLong) else Modifier.clickable(onClick = onClick))) {
-        Box(Modifier.fillMaxWidth().aspectRatio(0.8f).clip(CxDesign.Card).background(cx.panel2).border(1.dp, cx.line, CxDesign.Card)) {
+        Box(Modifier.fillMaxWidth().aspectRatio(0.8f).clip(CxDesign.Card).background(cx.panel2).border(if (selected) 2.dp else 1.dp, if (selected) cx.accent else cx.line, CxDesign.Card)) {
             img?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
             if (tag != null) Text(tag, Modifier.align(Alignment.TopEnd).padding(5.dp).clip(CxDesign.Chip).background(Color.Black.copy(alpha = 0.6f)).padding(horizontal = 6.dp, vertical = 2.dp),
                 color = cx.accent, fontSize = 9.sp, fontWeight = FontWeight.SemiBold)
         }
         Text(name, Modifier.fillMaxWidth().padding(top = 5.dp, bottom = 2.dp), fontSize = 11.sp, textAlign = TextAlign.Center, maxLines = 1,
-            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurface)
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, color = if (selected) cx.accent else MaterialTheme.colorScheme.onSurface,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal)
     }
 }
 
@@ -192,14 +207,14 @@ fun Modifier.combinedClickableCompat2(onClick: () -> Unit, onLong: () -> Unit) =
 @UnstableApi
 @Composable
 fun AdjustPanel(vm: EditorViewModel, c: Clip) {
-    val fx = c.effects.firstOrNull { it.effectId == "adjust" }
+    val fx = c.effects.firstOrNull { it.effectId == "adjust" && it.filter == null && !it.id.startsWith("match_") }
     if (fx == null) {
         LaunchedEffect(c.id) { vm.updateClip("Ajustements", id = c.id) { it.copy(effects = it.effects + EffectInstance(Ids.new("fx"), "adjust", EffectRegistry["adjust"]!!.defaults())) } }
         CircularProgressIndicator(); return
     }
     EffectParams(vm, c, fx, audio = false)
     TextButton({ vm.updateClip("Réinitialiser les ajustements", id = c.id) { cl -> cl.copy(effects = cl.effects.map { if (it.id == fx.id) it.copy(params = EffectRegistry["adjust"]!!.defaults()) else it }) } }) { Text("Réinitialiser") }
-    TextButton({ vm.edit("Ajustements copiés sur tous les plans") { p -> com.superessence.cuttinx.core.timeline.TimelineEditor.mapClips(p) { cl -> if (cl.id != c.id && cl.kind == ClipKind.MEDIA && p.asset(cl.assetId)?.isVisual == true) cl.copy(effects = cl.effects.filterNot { it.effectId == "adjust" } + fx.copy(id = Ids.new("fx"))) else cl } } }) { Text("Copier sur tous les plans") }
+    TextButton({ vm.edit("Ajustements copiés sur tous les plans") { p -> com.superessence.cuttinx.core.timeline.TimelineEditor.mapClips(p) { cl -> if (cl.id != c.id && cl.kind == ClipKind.MEDIA && p.asset(cl.assetId)?.isVisual == true) cl.copy(effects = cl.effects.filterNot { it.effectId == "adjust" && it.filter == null && !it.id.startsWith("match_") } + fx.copy(id = Ids.new("fx"))) else cl } } }) { Text("Copier sur tous les plans") }
 }
 
 @UnstableApi

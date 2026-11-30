@@ -73,7 +73,15 @@ fun EditorScreen(vm: EditorViewModel, onBack: () -> Unit, openProject: (String) 
             EditorMagic.jumpCut(vm, null)
         }
     }
-    val ps by vm.previewState.collectAsStateWithLifecycle()
+    // The preview state changes ~30 times per second while playing: only the composables that show
+    // the playhead read the position, the rest of the editor recomposes on real changes only.
+    val psState = vm.previewState.collectAsStateWithLifecycle()
+    val positionState = remember { derivedStateOf { psState.value.positionUs } }
+    val buffering by remember { derivedStateOf { psState.value.buffering } }
+    val previewError by remember { derivedStateOf { psState.value.error } }
+    val previewNotice by remember { derivedStateOf { psState.value.notice } }
+    val playing by remember { derivedStateOf { psState.value.playing } }
+    val previewDurationUs by remember { derivedStateOf { psState.value.durationUs } }
     val selection by vm.selection.collectAsStateWithLifecycle()
     val workspace by vm.workspace.collectAsStateWithLifecycle()
     val panel by vm.panel.collectAsStateWithLifecycle()
@@ -137,22 +145,16 @@ fun EditorScreen(vm: EditorViewModel, onBack: () -> Unit, openProject: (String) 
                 }
                 IconButton({ vm.panel.value = Panel.ACTIONS }) { Icon(Icons.Default.Search, "Actions rapides", tint = cx.accent) }
                 // one-tap keyframe (diamond + plus), next to undo / redo like the pro editors
-                val kfOn = selected != null && vm.anyKeyframeAtPlayhead()
-                IconButton(vm::toggleQuickKeyframe) {
-                    Box {
-                        Icon(Icons.Default.Diamond, if (kfOn) "Retirer l'image clé" else "Ajouter une image clé", tint = if (kfOn) cx.accent else if (selected != null) MaterialTheme.colorScheme.onSurface else cx.dim)
-                        Text(if (kfOn) "−" else "+", Modifier.align(Alignment.TopStart).offset((-6).dp, (-8).dp), fontSize = 14.sp, fontWeight = FontWeight.Black, color = if (kfOn) cx.accent else MaterialTheme.colorScheme.onSurface)
-                    }
-                }
+                QuickKeyframeButton(vm, selected, positionState)
                 IconButton(vm::undo, enabled = vm.session.history.canUndo || true) { Icon(Icons.AutoMirrored.Filled.Undo, "Annuler") }
                 IconButton(vm::redo) { Icon(Icons.AutoMirrored.Filled.Redo, "Rétablir") }
                 IconButton({ vm.panel.value = Panel.HISTORY }) { Icon(Icons.Default.History, "Historique") }
                 AccentButton("Exporter", { vm.panel.value = Panel.EXPORT }, Modifier.padding(end = 6.dp))
             }
             // ---------------- preview
-            PreviewPane(vm, project, ps.positionUs, selected, ps.buffering, ps.error, Modifier.fillMaxWidth().weight(1f), notice = ps.notice)
+            PreviewPane(vm, project, positionState, selected, buffering, previewError, Modifier.fillMaxWidth().weight(1f), notice = previewNotice)
             // ---------------- transport
-            Transport(vm, ps.positionUs, maxOf(project.durationUs, ps.durationUs), ps.playing, selected)
+            Transport(vm, positionState, maxOf(project.durationUs, previewDurationUs), playing, selected)
             // ---------------- workspaces
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Workspace.entries.forEach { w ->
@@ -174,7 +176,7 @@ fun EditorScreen(vm: EditorViewModel, onBack: () -> Unit, openProject: (String) 
                     Text("MAX", Modifier.clip(RoundedCornerShape(8.dp)).clickable { pxPerSecond = TIMELINE_MAX_ZOOM }.padding(horizontal = 8.dp, vertical = 6.dp), fontSize = 11.sp, fontWeight = FontWeight.Bold)
                 }
             }
-            TimelineView(project, ps.positionUs, selection, pxPerSecond, { pxPerSecond = it }, media,
+            TimelineView(project, { positionState.value }, selection, pxPerSecond, { pxPerSecond = it }, media,
                 TimelineCallbacks(
                     onSeek = { vm.preview.seekTo(it) },
                     onSelect = { vm.select(it); if (it == null && panel?.let(::isClipPanel) == true) vm.panel.value = null },
@@ -212,8 +214,23 @@ fun workspacePanel(w: Workspace): Panel? = when (w) {
 
 @UnstableApi
 @Composable
-private fun Transport(vm: EditorViewModel, pos: Long, dur: Long, playing: Boolean, selected: Clip?) {
+private fun QuickKeyframeButton(vm: EditorViewModel, selected: Clip?, position: State<Long>) {
     val cx = LocalCx.current
+    @Suppress("UNUSED_VARIABLE") val pos = position.value // refresh when the playhead moves
+    val kfOn = selected != null && vm.anyKeyframeAtPlayhead()
+    IconButton(vm::toggleQuickKeyframe) {
+        Box {
+            Icon(Icons.Default.Diamond, if (kfOn) "Retirer l'image clé" else "Ajouter une image clé", tint = if (kfOn) cx.accent else if (selected != null) MaterialTheme.colorScheme.onSurface else cx.dim)
+            Text(if (kfOn) "−" else "+", Modifier.align(Alignment.TopStart).offset((-6).dp, (-8).dp), fontSize = 14.sp, fontWeight = FontWeight.Black, color = if (kfOn) cx.accent else MaterialTheme.colorScheme.onSurface)
+        }
+    }
+}
+
+@UnstableApi
+@Composable
+private fun Transport(vm: EditorViewModel, position: State<Long>, dur: Long, playing: Boolean, selected: Clip?) {
+    val cx = LocalCx.current
+    val pos = position.value
     Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Text("${Time.format(pos)} / ${Time.format(dur, false)}", style = MaterialTheme.typography.labelMedium, color = cx.dim, modifier = Modifier.weight(1f))
         val fr = 1_000_000L / vm.current.format.frameRate

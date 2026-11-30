@@ -13,6 +13,7 @@ import com.superessence.cuttinx.core.anim.KeyframeEvaluator
 import com.superessence.cuttinx.core.anim.SpeedMath
 import com.superessence.cuttinx.core.effects.EffectPreset
 import com.superessence.cuttinx.core.effects.EffectRegistry
+import com.superessence.cuttinx.core.effects.Filters
 import com.superessence.cuttinx.core.effects.Presets
 import com.superessence.cuttinx.core.effects.TransitionRegistry
 import com.superessence.cuttinx.core.model.*
@@ -266,11 +267,33 @@ class EditorViewModel(app: Application, val projectId: String) : AndroidViewMode
 
     // ------------------------------------------------------------------ timeline edits
 
+    /**
+     * Splits at the playhead. Without selection, like the mobile editors: the plan of the main
+     * track under the playhead (other tracks only when the main track has nothing there). A
+     * target too close to its edge is skipped instead of cancelling the whole split; the right
+     * part is selected so it can be deleted or moved right away.
+     */
     fun split() {
         val pos = position
-        val targets = selection.value.ifEmpty { current.tracks.filter { !it.locked && !it.hidden }.flatMap { t -> t.clips.filter { it.contains(pos) } }.map { it.id }.toSet() }
+        val open = current.tracks.filter { !it.locked && !it.hidden }
+        val main = open.firstOrNull { it.kind == TrackKind.VIDEO && it.id == current.tracks.firstOrNull { t -> t.kind == TrackKind.VIDEO }?.id }
+        val targets = selection.value.ifEmpty {
+            main?.clips?.filter { it.contains(pos) }?.map { it.id }?.toSet()?.takeIf { it.isNotEmpty() }
+                ?: open.flatMap { t -> t.clips.filter { it.contains(pos) } }.map { it.id }.toSet()
+        }
         if (targets.isEmpty()) { message.value = "Placez la tête de lecture sur un élément"; return }
-        edit("Diviser") { p -> var np = p; for (id in targets) { val c = np.findClip(id)?.second ?: continue; if (c.contains(pos)) np = TimelineEditor.split(np, id, pos).first }; np }
+        val rights = ArrayList<String>()
+        val ok = edit("Diviser") { p ->
+            var np = p
+            for (id in targets) {
+                val c = np.findClip(id)?.second ?: continue
+                if (!c.contains(pos)) continue
+                runCatching { TimelineEditor.split(np, id, pos) }.getOrNull()?.let { (q, right) -> np = q; rights += right }
+            }
+            if (rights.isEmpty()) throw com.superessence.cuttinx.core.timeline.EditException("Trop près du bord de l'élément")
+            np
+        }
+        if (ok && rights.isNotEmpty() && selection.value.isNotEmpty()) selection.value = rights.toSet()
     }
 
     fun deleteSelected(ripple: Boolean = false) {
@@ -483,11 +506,11 @@ class EditorViewModel(app: Application, val projectId: String) : AndroidViewMode
         else updateSelected("Effet ${def.name}") { it.copy(effects = it.effects + fx) }
     }
 
-    fun addAdjustmentLayer(effects: List<EffectInstance>) {
+    fun addAdjustmentLayer(effects: List<EffectInstance>, name: String? = null) {
         var id: String? = null
-        edit("Calque d'effets") { p ->
+        edit(name ?: "Calque d'effets") { p ->
             var np = p
-            val clip = TimelineEditor.adjustmentClip(position).copy(effects = effects)
+            val clip = TimelineEditor.adjustmentClip(position).let { if (name != null) it.copy(name = name) else it }.copy(effects = effects)
             id = clip.id
             val track = np.tracks.firstOrNull { t -> t.kind == TrackKind.EFFECT && t.clips.none { it.startUs < clip.endUs && clip.startUs < it.endUs } } ?: TimelineEditor.addTrack(np, TrackKind.EFFECT).also { np = it.first }.second
             TimelineEditor.insertClip(np, track.id, clip)
@@ -495,19 +518,83 @@ class EditorViewModel(app: Application, val projectId: String) : AndroidViewMode
         id?.let { selection.value = setOf(it) }
     }
 
-    fun applyPreset(preset: EffectPreset, replaceLooks: Boolean = true) {
-        if (selection.value.isEmpty()) { addAdjustmentLayer(Presets.instantiate(preset)); return }
-        updateSelected("Filtre ${preset.name}") { c -> c.copy(effects = (if (replaceLooks) emptyList() else c.effects) + Presets.instantiate(preset)) }
+    /** Every filter that can be chosen (built-in looks and the user's own presets). */
+    fun findPreset(id: String?): EffectPreset? = id?.let { pid -> Presets.builtIn.firstOrNull { it.id == pid } ?: c.presets.list.value.firstOrNull { it.id == pid } }
+
+    /** Plans a filter goes on: the selection, else a filter layer already under the playhead. */
+    private fun filterTargets(): List<String> {
+        if (selection.value.isNotEmpty()) return selection.value.toList()
+        val pos = position
+        val layer = current.tracks.filter { it.kind == TrackKind.EFFECT && !it.locked }.flatMap { it.clips }
+            .firstOrNull { it.kind == ClipKind.ADJUSTMENT && it.contains(pos) && it.effects.isNotEmpty() && it.effects.all { fx -> fx.filter != null } }
+        return listOfNotNull(layer?.id)
+    }
+
+    /**
+     * Puts [preset] on the selected plans as THE filter: the previous filter is replaced (never
+     * stacked), hand-made effects and adjustments stay. Without selection the filter goes on a
+     * filter layer at the playhead (reused when one is already there).
+     */
+    fun applyPreset(preset: EffectPreset) {
+        val targets = filterTargets()
+        if (targets.isEmpty()) {
+            addAdjustmentLayer(Filters.apply(emptyList(), preset), "Filtre ${preset.name}")
+            return
+        }
+        val key = "filter_" + targets.sorted().joinToString(",")
+        edit("Filtre ${preset.name}", key) { p ->
+            var np = p
+            targets.forEach { id -> np = TimelineEditor.updateClip(np, id) { cl ->
+                val k = if (Filters.active(cl.effects) != null) Filters.amount(cl.effects) else 1.0
+                cl.copy(effects = Filters.apply(cl.effects, preset, k), name = if (cl.kind == ClipKind.ADJUSTMENT) "Filtre ${preset.name}" else cl.name)
+            } }
+            np
+        }
+    }
+
+    /** Removes the filter of the selected plans (or of the filter layer under the playhead). */
+    fun removeFilter() {
+        val targets = filterTargets()
+        if (targets.isEmpty()) return
+        edit("Retirer le filtre") { p ->
+            var np = p
+            targets.forEach { id ->
+                val cl = np.findClip(id)?.second
+                np = if (cl != null && cl.kind == ClipKind.ADJUSTMENT && Filters.strip(cl.effects).isEmpty()) TimelineEditor.updateClip(np, id) { it.copy(effects = emptyList()) }
+                else TimelineEditor.updateClip(np, id) { it.copy(effects = Filters.strip(it.effects)) }
+            }
+            np
+        }
+    }
+
+    /** Strength of the filter of the selected plans (0..1), applied live while sliding. */
+    fun setFilterAmount(k: Double) {
+        val targets = filterTargets()
+        edit("Intensité du filtre", "filter_amount_" + targets.sorted().joinToString(",")) { p ->
+            var np = p
+            targets.forEach { id -> np = TimelineEditor.updateClip(np, id) { cl ->
+                val pr = findPreset(Filters.active(cl.effects)) ?: return@updateClip cl
+                cl.copy(effects = Filters.withAmount(cl.effects, pr, k.coerceIn(0.0, 1.0)))
+            } }
+            np
+        }
+    }
+
+    /** The filter currently on the selection (or on the filter layer under the playhead). */
+    fun activeFilter(): Pair<String, Double>? {
+        val cl = filterTargets().firstOrNull()?.let { clip(it) } ?: return null
+        val id = Filters.active(cl.effects) ?: return null
+        return id to Filters.amount(cl.effects)
     }
 
     fun applyPresetToAll(preset: EffectPreset) = edit("Filtre ${preset.name} partout") { p ->
-        TimelineEditor.mapClips(p) { c -> if (c.kind == ClipKind.MEDIA && p.asset(c.assetId)?.isVisual == true) c.copy(effects = Presets.instantiate(preset)) else c }
+        TimelineEditor.mapClips(p) { c -> if (c.kind == ClipKind.MEDIA && p.asset(c.assetId)?.isVisual == true) c.copy(effects = Filters.apply(c.effects, preset)) else c }
     }
 
     fun savePresetFromSelection(name: String) {
         val cl = selectedClip() ?: return
         if (cl.effects.isEmpty()) { message.value = "Aucun effet à enregistrer"; return }
-        c.presets.save(name, cl.effects); message.value = "Préréglage « $name » enregistré"
+        c.presets.save(name, cl.effects.map { it.copy(filter = null, filterAmount = 1.0) }); message.value = "Préréglage « $name » enregistré"
     }
 
     fun setTransition(id: String, transitionId: String?, durationUs: Long? = null, params: Map<String, Double>? = null) {

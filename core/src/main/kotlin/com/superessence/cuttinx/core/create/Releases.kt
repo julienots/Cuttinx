@@ -5,6 +5,14 @@ object Releases {
     class Entry(val version: String, val title: String, val items: List<Pair<String, String>>)
 
     val all = listOf(
+        Entry("4.6", "Montage ultra fluide", listOf(
+            "Filtres comme dans les applis que tu connais" to "Un seul filtre par plan : en choisir un autre le remplace au lieu de s'empiler. Tes effets et ajustements faits à la main restent en place",
+            "Intensité du filtre" to "Un curseur règle la force du filtre de 0 à 100 %, en direct sur l'aperçu, et la tuile « Aucun » le retire",
+            "Filtre actif en surbrillance" to "Tu vois tout de suite quel filtre est posé sur le plan sélectionné",
+            "Lecture plus fluide" to "Pendant la lecture, seuls la tête de lecture, le minutage et la timeline se mettent à jour : l'éditeur ne se redessine plus en entier 30 fois par seconde",
+            "Diviser comme un pro" to "Sans sélection, « Diviser » coupe le plan de la piste principale sous la tête de lecture ; une piste trop près d'un bord n'annule plus toute la coupe",
+            "Corrections" to "Les looks des actions rapides et du montage auto ne s'empilent plus ; toucher l'aperçu pendant la lecture sélectionne bien le calque",
+        )),
         Entry("4.5", "La voix du Studio Script", listOf(
             "Voix off automatique" to "Ton texte est lu à voix haute par la synthèse vocale du téléphone (ou de Windows sur PC) : chaque écran dure le temps de la voix et la musique baisse toute seule pendant qu'elle parle",
             "4 voix" to "Naturelle, narrateur grave, énergique, douce",

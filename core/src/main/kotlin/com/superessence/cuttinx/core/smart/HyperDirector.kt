@@ -293,7 +293,7 @@ object HyperDirector {
             val speed = (s.sourceOutUs - s.sourceInUs).toDouble() / s.slot.durationUs.coerceAtLeast(1)
             src.copy(id = id, startUs = s.slot.startUs, sourceInUs = s.sourceInUs, sourceOutUs = s.sourceOutUs, speed = speed.coerceIn(0.1, 100.0),
                 speedCurve = emptyList(), keyframes = emptyMap(), transitionIn = null, groupId = null, motion = ClipMotion(),
-                transform = src.transform.copy(fill = true), effects = src.effects.filterNot { it.id.startsWith("match_") || it.id.startsWith("look_") })
+                transform = src.transform.copy(fill = true), effects = src.effects.filterNot { it.id.startsWith("match_") || it.id.startsWith("look_") || it.filter != null })
         }
         val others = main.clips.filter { it.kind != ClipKind.MEDIA || p.asset(it.assetId)?.type != MediaType.VIDEO }
         var np = p.copy(tracks = p.tracks.map { if (it.id == main.id) it.copy(clips = clips + others.filter { o -> o.startUs >= clips.last().let { l -> l.startUs + l.durationUs } }) else it })

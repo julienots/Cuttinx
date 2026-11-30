@@ -9,6 +9,10 @@ data class EffectInstance(
     val effectId: String,
     val params: Map<String, Double> = emptyMap(),
     val enabled: Boolean = true,
+    /** Id of the filter (preset) this effect belongs to; null for effects added one by one. A clip has at most one filter. */
+    val filter: String? = null,
+    /** Strength of that filter, 0..1 (the parameters are already scaled; kept to show the slider). */
+    val filterAmount: Double = 1.0,
 )
 
 @Serializable
