@@ -2,7 +2,7 @@
 
 | Composant | Licence | Redistribution |
 |---|---|---|
-| Code CUTTINX (core + app), shaders, filtres, transitions, modèles | © SUPERESSENCE | — |
+| Code CUTTINX (core, app, desktop…), shaders, filtres, transitions, modèles | Apache 2.0 — © SUPERESSENCE (voir `LICENSE` et `NOTICE`) | oui |
 | Musiques, bruitages, autocollants, formes, fonds (générés par le code) | © SUPERESSENCE, usage libre dans les vidéos (y compris commercial) | oui |
 | AndroidX Media3 1.11.1, Jetpack Compose, AndroidX | Apache 2.0 | oui |
 | Kotlin, kotlinx.coroutines, kotlinx.serialization | Apache 2.0 | oui |
@@ -14,3 +14,6 @@
 
 Aucune ressource, aucun code, aucun modèle ni aucune identité visuelle de CapCut ou d'une autre
 application n'est utilisé.
+
+Les noms et logos « CUTTINX » et « SUPERESSENCE » restent des marques de SUPERESSENCE : la licence
+Apache 2.0 n'autorise pas leur utilisation (section 6).

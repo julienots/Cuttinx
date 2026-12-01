@@ -110,3 +110,14 @@ en local : `./gradlew :desktop:run` ou `./gradlew :desktop:packageExe`.
 
 Documentation : [docs/BUILD.md](docs/BUILD.md) · [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) ·
 [docs/TESTS.md](docs/TESTS.md) · [docs/LIMITATIONS.md](docs/LIMITATIONS.md) · [docs/LICENSES.md](docs/LICENSES.md) · [docs/PLAN.md](docs/PLAN.md)
+
+## Contribuer
+
+CUTTINX est **open source** et les contributions sont les bienvenues : code, traductions, documentation,
+rapports de bug. Commence par les tickets **`good first issue`** et lis [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## Licence
+
+Code sous licence [Apache 2.0](LICENSE) — © 2026 SUPERESSENCE. Les noms et logos « CUTTINX » et
+« SUPERESSENCE » sont des marques et ne sont pas couverts par la licence (voir [NOTICE](NOTICE)).
+Licences des composants tiers : [docs/LICENSES.md](docs/LICENSES.md).
